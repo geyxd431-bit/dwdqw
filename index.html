@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Emotion Memory GodMode</title>
+
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:linear-gradient(rgba(255,105,180,0.5),rgba(255,182,193,0.5)),
+url("https://images.unsplash.com/photo-1518199266791-5375a83190b7");
+background-size:cover;
+text-align:center;
+color:white;
+overflow-x:hidden;
+}
+
+h1{text-shadow:2px 2px 5px black;}
+
+#setup{
+background:rgba(0,0,0,0.7);
+padding:20px;
+border-radius:12px;
+width:80%;
+margin:auto;
+}
+
+input,select,button{
+padding:8px;
+margin:5px;
+border-radius:6px;
+border:none;
+}
+
+button{
+background:#b3003c;
+color:white;
+cursor:pointer;
+}
+
+#game{display:none;}
+
+#turnDisplay{font-size:22px;margin:15px;}
+
+#players{
+display:flex;
+justify-content:center;
+gap:20px;
+flex-wrap:wrap;
+}
+
+.playerCard{
+background:rgba(0,0,0,0.6);
+padding:10px;
+border-radius:10px;
+width:150px;
+transition:0.3s;
+}
+
+.playerCard.active{
+transform:scale(1.1);
+box-shadow:0 0 15px yellow;
+}
+
+.character{
+font-size:45px;
+animation:float 2s infinite ease-in-out;
+}
+
+@keyframes float{
+0%{transform:translateY(0)}
+50%{transform:translateY(-6px)}
+100%{transform:translateY(0)}
+}
+
+#board{
+display:grid;
+grid-template-columns:repeat(6,110px);
+gap:12px;
+justify-content:center;
+margin-top:20px;
+}
+
+.card{
+width:110px;
+height:140px;
+perspective:1000px;
+cursor:pointer;
+}
+
+.cardInner{
+width:100%;
+height:100%;
+transition:transform 0.6s;
+transform-style:preserve-3d;
+position:relative;
+}
+
+.card.flip .cardInner{
+transform:rotateY(180deg);
+}
+
+.cardFront,.cardBack{
+position:absolute;
+width:100%;
+height:100%;
+backface-visibility:hidden;
+border-radius:10px;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+}
+
+.cardFront{background:#8B4513;}
+
+.cardBack{
+background:white;
+color:black;
+transform:rotateY(180deg);
+font-size:26px;
+}
+
+.emotionName{
+font-size:13px;
+margin-top:5px;
+}
+
+.hand{
+position:absolute;
+font-size:50px;
+pointer-events:none;
+animation:handMove 0.5s forwards;
+}
+
+@keyframes handMove{
+0%{transform:scale(0) rotate(0deg)}
+100%{transform:scale(1) rotate(25deg)}
+}
+
+#winnerScreen{
+display:none;
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,0.85);
+justify-content:center;
+align-items:center;
+flex-direction:column;
+font-size:28px;
+}
+
+.confetti{
+position:fixed;
+width:10px;
+height:10px;
+background:red;
+top:-10px;
+animation:fall 3s linear infinite;
+}
+
+@keyframes fall{
+0%{transform:translateY(0)}
+100%{transform:translateY(100vh)}
+}
+</style>
+</head>
+
+<body>
+
+<h1>❤️ Emotion Memory GodMode ❤️</h1>
+
+<div id="setup">
+<h2>Game Setup</h2>
+
+<label>Players (1-4):</label>
+<select id="playerCount">
+<option>1</option><option>2</option>
+<option>3</option><option>4</option>
+</select><br>
+
+<div id="playerInputs"></div>
+
+<label>Bot Difficulty:</label>
+<select id="botLevel">
+<option value="none">No Bot</option>
+<option value="easy">Easy</option>
+<option value="medium">Medium</option>
+<option value="smart">Smart</option>
+</select><br>
+
+<button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="game">
+<div id="turnDisplay"></div>
+<div id="players"></div>
+<div id="board"></div>
+</div>
+
+<div id="winnerScreen">
+<div id="winnerText"></div>
+<button onclick="location.reload()">Play Again</button>
+</div>
+
+<script>
+const emotions=[
+{emoji:"😀",name:"Happy"},
+{emoji:"😢",name:"Sad"},
+{emoji:"😡",name:"Angry"},
+{emoji:"😱",name:"Scared"},
+{emoji:"🤩",name:"Excited"},
+{emoji:"😐",name:"Bored"},
+{emoji:"😬",name:"Nervous"},
+{emoji:"😕",name:"Confused"},
+{emoji:"😰",name:"Anxious"},
+{emoji:"😋",name:"Hungry"},
+{emoji:"😤",name:"Frustrated"},
+{emoji:"😍",name:"In Love"}
+];
+
+const characters=["🧑‍🚀","🦸","🧙","🧝","🧑‍🎮","🦹","👩‍🎤","👨‍🚀","🧛","🤖"];
+
+let players=[];
+let currentPlayer=0;
+let firstCard=null;
+let secondCard=null;
+let lock=false;
+let memoryAI={};
+let matchedPairs=0;
+
+function updateInputs(){
+let count=document.getElementById("playerCount").value;
+let div=document.getElementById("playerInputs");
+div.innerHTML="";
+for(let i=1;i<=count;i++){
+div.innerHTML+=`<input id="p${i}" value="Player ${i}"><br>`;
+}
+}
+document.getElementById("playerCount").addEventListener("change",updateInputs);
+updateInputs();
+
+function shuffle(a){return a.sort(()=>Math.random()-0.5);}
+
+function startGame(){
+players=[];
+currentPlayer=0;
+matchedPairs=0;
+memoryAI={};
+
+let count=parseInt(document.getElementById("playerCount").value);
+let botLevel=document.getElementById("botLevel").value;
+let shuffledChars=shuffle([...characters]);
+
+for(let i=1;i<=count;i++){
+let name=document.getElementById("p"+i).value.trim()||"Player "+i;
+players.push({name,score:0,character:shuffledChars[i-1]});
+}
+
+if(botLevel!=="none"){
+players.push({name:"Bot",score:0,character:"🤖",bot:true,level:botLevel});
+}
+
+document.getElementById("setup").style.display="none";
+document.getElementById("game").style.display="block";
+
+createPlayersUI();
+createBoard();
+updateTurn();
+if(players[currentPlayer].bot) botPlay();
+}
+
+function createPlayersUI(){
+let container=document.getElementById("players");
+container.innerHTML="";
+players.forEach((p,i)=>{
+container.innerHTML+=`
+<div class="playerCard" id="player${i}">
+<div class="character">${p.character}</div>
+<div>${p.name}</div>
+<div>Score: <span id="score${i}">0</span></div>
+</div>`;
+});
+}
+
+function createBoard(){
+let board=document.getElementById("board");
+board.innerHTML="";
+let selected=shuffle([...emotions]).slice(0,12);
+let cards=shuffle([...selected,...selected]);
+
+cards.forEach((e,i)=>{
+board.innerHTML+=`
+<div class="card" data-name="${e.name}" data-index="${i}" onclick="flipCard(this)">
+<div class="cardInner">
+<div class="cardFront"></div>
+<div class="cardBack">
+<div>${e.emoji}</div>
+<div class="emotionName">${e.name}</div>
+</div>
+</div>
+</div>`;
+});
+}
+
+function flipCard(card){
+if(lock||card.classList.contains("flip"))return;
+
+showHand(card);
+card.classList.add("flip");
+
+if(players[currentPlayer].bot){
+memoryAI[card.dataset.index]=card.dataset.name;
+}
+
+if(!firstCard){
+firstCard=card;
+}else{
+secondCard=card;
+lock=true;
+
+if(firstCard.dataset.name===secondCard.dataset.name){
+players[currentPlayer].score++;
+document.getElementById("score"+currentPlayer).textContent=players[currentPlayer].score;
+matchedPairs++;
+resetTurn();
+checkWinner();
+}else{
+setTimeout(()=>{
+firstCard.classList.remove("flip");
+secondCard.classList.remove("flip");
+nextPlayer();
+resetTurn();
+},1000);
+}
+}
+}
+
+function resetTurn(){
+firstCard=null;
+secondCard=null;
+lock=false;
+}
+
+function nextPlayer(){
+currentPlayer=(currentPlayer+1)%players.length;
+updateTurn();
+if(players[currentPlayer].bot){
+setTimeout(botPlay,700);
+}
+}
+
+function updateTurn(){
+document.querySelectorAll(".playerCard").forEach(p=>p.classList.remove("active"));
+document.getElementById("player"+currentPlayer).classList.add("active");
+document.getElementById("turnDisplay").textContent="Turn: "+players[currentPlayer].name;
+}
+
+function botPlay(){
+let cards=[...document.querySelectorAll(".card:not(.flip)")];
+if(cards.length<2)return;
+
+let choice1,choice2;
+
+if(players[currentPlayer].level==="smart"){
+let memoryPairs={};
+for(let i in memoryAI){
+let name=memoryAI[i];
+if(!memoryPairs[name]) memoryPairs[name]=[i];
+else{
+choice1=document.querySelector(`[data-index='${memoryPairs[name][0]}']`);
+choice2=document.querySelector(`[data-index='${i}']`);
+break;
+}
+}
+}
+
+if(!choice1){
+choice1=cards[Math.floor(Math.random()*cards.length)];
+do{
+choice2=cards[Math.floor(Math.random()*cards.length)];
+}while(choice1===choice2);
+}
+
+setTimeout(()=>flipCard(choice1),500);
+setTimeout(()=>flipCard(choice2),1000);
+}
+
+function checkWinner(){
+if(matchedPairs===12){
+let winner=players.reduce((a,b)=>a.score>b.score?a:b);
+document.getElementById("winnerText").textContent=winner.name+" Wins!";
+document.getElementById("winnerScreen").style.display="flex";
+launchConfetti();
+}
+}
+
+function launchConfetti(){
+for(let i=0;i<50;i++){
+let c=document.createElement("div");
+c.className="confetti";
+c.style.left=Math.random()*100+"%";
+c.style.backgroundColor=["red","yellow","blue","green","pink"][Math.floor(Math.random()*5)];
+document.body.appendChild(c);
+setTimeout(()=>c.remove(),3000);
+}
+}
+
+function showHand(card){
+let rect=card.getBoundingClientRect();
+let hand=document.createElement("div");
+hand.className="hand";
+hand.textContent="✋";
+hand.style.left=rect.left+"px";
+hand.style.top=rect.top+"px";
+document.body.appendChild(hand);
+setTimeout(()=>hand.remove(),500);
+}
+</script>
+
+</body>
+</html>
